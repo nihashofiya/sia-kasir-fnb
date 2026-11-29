@@ -42,22 +42,41 @@ CREATE TABLE IF NOT EXISTS kas_kecil (
     penanggung_jawab TEXT
 )
 """)
+
+c.execute("""
+CREATE TABLE IF NOT EXISTS stok_produk (
+    nama TEXT PRIMARY KEY,
+    stok INTEGER
+)
+""")
 conn.commit()
 
 # --- DATA KATALOG PRODUK FNB ---
 PRODUK_FNB = [
-    {"nama": "Burger", "harga": 20000, "kategori": "Makanan", "ikon": "🍔"},
-    {"nama": "Sandwich", "harga": 15000, "kategori": "Makanan", "ikon": "🥪"},
-    {"nama": "Nasi Ayam Geprek", "harga": 10000, "kategori": "Makanan", "ikon": "🍗"},
-    {"nama": "Mie Goreng", "harga": 8000, "kategori": "Makanan", "ikon": "🍜"},
-    {"nama": "French Fries", "harga": 10000, "kategori": "Snack", "ikon": "🍟"},
-    {"nama": "Croissant Butter", "harga": 20000, "kategori": "Snack", "ikon": "🥐"},
-    {"nama": "Kopi Susu Aren", "harga": 18000, "kategori": "Minuman", "ikon": "🧋"},
-    {"nama": "Americano Ice", "harga": 15000, "kategori": "Minuman", "ikon": "☕"},
-    {"nama": "Matcha Latte", "harga": 24000, "kategori": "Minuman", "ikon": "🍵"},
-    {"nama": "Fanta Strawberry", "harga": 10000, "kategori": "Minuman", "ikon": "🥤"},
-    {"nama": "Es Teh Manis", "harga": 8000, "kategori": "Minuman", "ikon": "🧊"},
+    {"nama": "Burger", "harga": 20000, "kategori": "Makanan", "ikon": "🍔", "stok_awal": 20},
+    {"nama": "Sandwich", "harga": 15000, "kategori": "Makanan", "ikon": "🥪", "stok_awal": 20},
+    {"nama": "Nasi Ayam Geprek", "harga": 10000, "kategori": "Makanan", "ikon": "🍗", "stok_awal": 25},
+    {"nama": "Mie Goreng", "harga": 8000, "kategori": "Makanan", "ikon": "🍜", "stok_awal": 25},
+    {"nama": "French Fries", "harga": 10000, "kategori": "Snack", "ikon": "🍟", "stok_awal": 30},
+    {"nama": "Croissant Butter", "harga": 20000, "kategori": "Snack", "ikon": "🥐", "stok_awal": 15},
+    {"nama": "Kopi Susu Aren", "harga": 18000, "kategori": "Minuman", "ikon": "🧋", "stok_awal": 30},
+    {"nama": "Americano Ice", "harga": 15000, "kategori": "Minuman", "ikon": "☕", "stok_awal": 30},
+    {"nama": "Matcha Latte", "harga": 24000, "kategori": "Minuman", "ikon": "🍵", "stok_awal": 20},
+    {"nama": "Fanta Strawberry", "harga": 10000, "kategori": "Minuman", "ikon": "🥤", "stok_awal": 24},
+    {"nama": "Es Teh Manis", "harga": 8000, "kategori": "Minuman", "ikon": "🧊", "stok_awal": 40},
 ]
+
+# Inisialisasi stok default ke database jika belum ada
+for p in PRODUK_FNB:
+    c.execute(
+        "INSERT OR IGNORE INTO stok_produk (nama, stok) VALUES (?, ?)",
+        (p["nama"], p["stok_awal"]),
+    )
+conn.commit()
+
+def get_semua_stok():
+    c.execute("SELECT nama, stok FROM stok_produk")
+    return dict(c.fetchall())
 
 # --- SESSION STATE ---
 if "keranjang" not in st.session_state:
@@ -79,6 +98,7 @@ menu_aktif = st.sidebar.radio(
     "MENU UTAMA",
     [
         "🛒 Kasir (POS)",
+        "📦 Kelola Stok Produk",
         "💸 Kas Kecil (Masuk/Keluar)",
         "📊 Laporan Kas & Jurnal",
     ],
@@ -157,7 +177,7 @@ with st.sidebar.expander("🎨 Sesuaikan Warna Tampilan", expanded=False):
         warna_text = pilihan["text"]
         warna_border = pilihan["border"]
 
-# --- TERAPKAN CSS BERDIMENSI 3D + EFEK POP-IT & HOVER WARNA TOMBOL BAYAR ---
+# --- TERAPKAN CSS BERDIMENSI 3D + EFEK POP-IT & PERBAIKAN TOMBOL +/- ---
 st.markdown(
     f"""
     <style>
@@ -248,7 +268,7 @@ st.markdown(
         border: 2px solid {warna_border};
         border-bottom: 5px solid {warna_border};
         border-radius: 15px;
-        padding: 14px 8px;
+        padding: 12px 8px;
         text-align: center;
         margin-bottom: 10px;
         cursor: pointer;
@@ -258,7 +278,8 @@ st.markdown(
         transition: all 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
     }}
     .product-box:hover,
-    div[data-testid="column"]:has(button:hover) .product-box {{
+    div[data-testid="column"]:has(button:not(:disabled):hover) .product-box,
+    div[data-testid="stColumn"]:has(button:not(:disabled):hover) .product-box {{
         background: linear-gradient(180deg, {warna_primary} 0%, {warna_primary_dark} 100%) !important;
         border-color: {warna_primary_dark} !important;
         border-bottom: 5px solid #0F172A !important;
@@ -272,13 +293,14 @@ st.markdown(
         border-bottom-width: 2px !important;
     }}
     .product-emoji {{
-        font-size: 40px;
-        margin-bottom: 6px;
+        font-size: 38px;
+        margin-bottom: 4px;
         filter: drop-shadow(0 8px 6px rgba(0, 0, 0, 0.24));
         transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
     }}
     .product-box:hover .product-emoji,
-    div[data-testid="column"]:has(button:hover) .product-emoji {{
+    div[data-testid="column"]:has(button:not(:disabled):hover) .product-emoji,
+    div[data-testid="stColumn"]:has(button:not(:disabled):hover) .product-emoji {{
         transform: scale(1.18) translateY(-2px);
         filter: drop-shadow(0 10px 10px rgba(0, 0, 0, 0.35));
     }}
@@ -286,7 +308,7 @@ st.markdown(
         font-weight: 700;
         font-size: 13px;
         color: {warna_text} !important;
-        margin-bottom: 3px;
+        margin-bottom: 2px;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -299,73 +321,122 @@ st.markdown(
         color: {warna_text} !important;
         transition: color 0.2s ease;
     }}
+    .product-stock {{
+        display: inline-block;
+        margin-top: 5px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+        background-color: {warna_bg};
+        border: 1px solid {warna_border};
+        color: {warna_text} !important;
+        transition: all 0.2s ease;
+    }}
+    .product-stock-habis {{
+        background-color: #FEE2E2 !important;
+        border-color: #EF4444 !important;
+        color: #B91C1C !important;
+    }}
     .product-box:hover .product-name,
     .product-box:hover .product-price,
-    div[data-testid="column"]:has(button:hover) .product-name,
-    div[data-testid="column"]:has(button:hover) .product-price {{
+    div[data-testid="column"]:has(button:not(:disabled):hover) .product-name,
+    div[data-testid="column"]:has(button:not(:disabled):hover) .product-price,
+    div[data-testid="stColumn"]:has(button:not(:disabled):hover) .product-name,
+    div[data-testid="stColumn"]:has(button:not(:disabled):hover) .product-price {{
         color: #FFFFFF !important;
         opacity: 1 !important;
     }}
+    .product-box:hover .product-stock:not(.product-stock-habis),
+    div[data-testid="column"]:has(button:not(:disabled):hover) .product-stock:not(.product-stock-habis),
+    div[data-testid="stColumn"]:has(button:not(:disabled):hover) .product-stock:not(.product-stock-habis) {{
+        background-color: rgba(255, 255, 255, 0.22) !important;
+        border-color: #FFFFFF !important;
+        color: #FFFFFF !important;
+    }}
 
     /* Tombol Utama ("Bayar") 3D + Efek Pop-It */
-    div.stButton > button[kind="primary"] {{
+    div.stButton > button[kind="primary"],
+    div.stButton > button[data-testid="stBaseButton-primary"] {{
         background: linear-gradient(180deg, {warna_primary} 0%, {warna_primary_dark} 100%) !important;
         border: 1.5px solid {warna_primary_dark} !important;
         border-bottom: 5px solid #0F172A !important;
         color: #FFFFFF !important;
-        font-weight: 700;
-        border-radius: 12px;
+        font-weight: 700 !important;
+        border-radius: 12px !important;
         box-shadow:
             0 12px 22px -5px {warna_primary}88,
-            0 6px 12px rgba(0, 0, 0, 0.22);
+            0 6px 12px rgba(0, 0, 0, 0.22) !important;
         transition: all 0.22s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
     }}
-    div.stButton > button[kind="primary"]:hover {{
+    div.stButton > button[kind="primary"]:not(:disabled):hover,
+    div.stButton > button[data-testid="stBaseButton-primary"]:not(:disabled):hover {{
         transform: translateY(-4px) scale(1.04) !important;
         box-shadow:
             0 18px 28px -5px {warna_primary}BB,
             0 10px 18px rgba(0, 0, 0, 0.28) !important;
     }}
-    div.stButton > button[kind="primary"]:active {{
+    div.stButton > button[kind="primary"]:not(:disabled):active,
+    div.stButton > button[data-testid="stBaseButton-primary"]:not(:disabled):active {{
         transform: translateY(3px) scale(0.97) !important;
         border-bottom-width: 1px !important;
     }}
-    div.stButton > button[kind="primary"] * {{
+    div.stButton > button[kind="primary"] *,
+    div.stButton > button[data-testid="stBaseButton-primary"] * {{
         color: #FFFFFF !important;
     }}
 
-    /* Tombol Sekunder (+ Tambah, Batal, Hapus) -> Berubah Warna Jadi Seperti "Bayar" + Efek Pop-It */
-    div.stButton > button[kind="secondary"] {{
+    /* Tombol Sekunder (+ Tambah, -, +, Batal, Hapus 🗑️, Reset) -> Teks Jelas + Efek Pop-It */
+    div.stButton > button[kind="secondary"],
+    div.stButton > button[data-testid="stBaseButton-secondary"],
+    div.stButton > button:not([kind="primary"]):not([data-testid="stBaseButton-primary"]) {{
         background: linear-gradient(180deg, {warna_card} 0%, {warna_bg} 100%) !important;
         border: 1.5px solid {warna_border} !important;
         border-bottom: 4px solid {warna_border} !important;
         color: {warna_text} !important;
-        font-weight: 600;
-        border-radius: 11px;
+        font-weight: 700 !important;
+        border-radius: 11px !important;
+        padding-left: 6px !important;
+        padding-right: 6px !important;
+        min-width: 34px !important;
         box-shadow:
             0 8px 16px -4px rgba(0, 0, 0, 0.14),
-            0 3px 6px rgba(0, 0, 0, 0.08);
+            0 3px 6px rgba(0, 0, 0, 0.08) !important;
         transition: all 0.22s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
     }}
-    div.stButton > button[kind="secondary"]:hover {{
+    div.stButton > button[kind="secondary"] p,
+    div.stButton > button[data-testid="stBaseButton-secondary"] p,
+    div.stButton > button:not([kind="primary"]):not([data-testid="stBaseButton-primary"]) p {{
+        font-weight: 800 !important;
+        font-size: 15px !important;
+        line-height: 1.2 !important;
+        margin: 0 !important;
+    }}
+    div.stButton > button[kind="secondary"]:not(:disabled):hover,
+    div.stButton > button[data-testid="stBaseButton-secondary"]:not(:disabled):hover,
+    div.stButton > button:not([kind="primary"]):not([data-testid="stBaseButton-primary"]):not(:disabled):hover {{
         background: linear-gradient(180deg, {warna_primary} 0%, {warna_primary_dark} 100%) !important;
         border-color: {warna_primary_dark} !important;
         border-bottom: 5px solid #0F172A !important;
         color: #FFFFFF !important;
-        transform: translateY(-4px) scale(1.05) !important;
+        transform: translateY(-4px) scale(1.08) !important;
         box-shadow:
             0 16px 26px -5px {warna_primary}99,
             0 8px 15px rgba(0, 0, 0, 0.24) !important;
     }}
-    div.stButton > button[kind="secondary"]:hover * {{
+    div.stButton > button[kind="secondary"]:not(:disabled):hover *,
+    div.stButton > button[data-testid="stBaseButton-secondary"]:not(:disabled):hover *,
+    div.stButton > button:not([kind="primary"]):not([data-testid="stBaseButton-primary"]):not(:disabled):hover * {{
         color: #FFFFFF !important;
     }}
-    div.stButton > button[kind="secondary"]:active {{
-        transform: translateY(3px) scale(0.96) !important;
+    div.stButton > button[kind="secondary"]:not(:disabled):active,
+    div.stButton > button[data-testid="stBaseButton-secondary"]:not(:disabled):active,
+    div.stButton > button:not([kind="primary"]):not([data-testid="stBaseButton-primary"]):not(:disabled):active {{
+        transform: translateY(3px) scale(0.95) !important;
         border-bottom-width: 1px !important;
     }}
 
-    /* Tombol Form Submit ("Simpan Mutasi Kas Kecil") -> Efek Pop-It & Berubah Warna Saat Disentuh */
+    /* Tombol Form Submit -> Efek Pop-It & Berubah Warna Saat Disentuh */
     div[data-testid="stFormSubmitButton"] > button {{
         background: linear-gradient(180deg, {warna_card} 0%, {warna_bg} 100%) !important;
         border: 2px solid {warna_primary} !important;
@@ -396,7 +467,7 @@ st.markdown(
         border-bottom-width: 1px !important;
     }}
 
-    /* Tombol Download ("Download Laporan Format Excel" & "Unduh File Struk") -> Efek Pop-It & Berubah Warna */
+    /* Tombol Download -> Efek Pop-It & Berubah Warna */
     div.stDownloadButton > button {{
         background: linear-gradient(180deg, {warna_card} 0%, {warna_bg} 100%) !important;
         border: 2px solid {warna_primary} !important;
@@ -479,20 +550,24 @@ st.markdown(
 st.sidebar.markdown("---")
 st.sidebar.caption("⚙️ Pengaturan Data Simulasi")
 konfirmasi_reset = st.sidebar.checkbox("Konfirmasi hapus semua data")
-if st.sidebar.button("🗑️ Reset Semua Transaksi", disabled=not konfirmasi_reset, use_container_width=True):
+if st.sidebar.button("🗑️ Reset Semua Transaksi & Stok", disabled=not konfirmasi_reset, use_container_width=True):
     c.execute("DELETE FROM penjualan")
     c.execute("DELETE FROM kas_kecil")
     c.execute("DELETE FROM sqlite_sequence WHERE name='penjualan' OR name='kas_kecil'")
+    for p in PRODUK_FNB:
+        c.execute("UPDATE stok_produk SET stok = ? WHERE nama = ?", (p["stok_awal"], p["nama"]))
     conn.commit()
     st.session_state.keranjang = {}
     st.session_state.struk_terakhir = None
-    st.sidebar.success("Semua data berhasil di-reset!")
+    st.sidebar.success("Transaksi di-reset & stok dikembalikan!")
     st.rerun()
 
 # ==========================================================
 # HALAMAN 1: KASIR POS & CETAK STRUK
 # ==========================================================
 if menu_aktif == "🛒 Kasir (POS)":
+    stok_sekarang = get_semua_stok()
+
     st.markdown(
         f"""
         <div class="header-bar-3d">
@@ -503,7 +578,7 @@ if menu_aktif == "🛒 Kasir (POS)":
         unsafe_allow_html=True,
     )
 
-    kolom_struk, kolom_katalog = st.columns([1.15, 1.85], gap="medium")
+    kolom_struk, kolom_katalog = st.columns([1.25, 1.75], gap="medium")
 
     # --- KOLOM TENGAH: STRUK & KERANJANG PESANAN ---
     with kolom_struk:
@@ -530,21 +605,33 @@ if menu_aktif == "🛒 Kasir (POS)":
                 item_dihapus = None
                 for nama_item, qty in list(st.session_state.keranjang.items()):
                     harga_satuan = next(p["harga"] for p in PRODUK_FNB if p["nama"] == nama_item)
+                    stok_tersedia = stok_sekarang.get(nama_item, 0)
                     total_per_item = harga_satuan * qty
 
-                    c_nama, c_kurang, c_qty, c_tambah, c_harga = st.columns([3.2, 0.8, 0.8, 0.8, 2.2])
-                    c_nama.markdown(f"**{nama_item}**")
-                    if c_kurang.button("➖", key=f"min_{nama_item}"):
+                    # Proporsi kolom diperlebar untuk tombol "-" dan "+" agar simbol terlihat jelas
+                    c_nama, c_kurang, c_qty, c_tambah, c_harga = st.columns([2.8, 1.0, 0.8, 1.0, 2.2])
+                    c_nama.markdown(f"<div style='padding-top:6px;'><b>{nama_item}</b></div>", unsafe_allow_html=True)
+
+                    if c_kurang.button("－", key=f"min_{nama_item}", use_container_width=True, help="Kurangi jumlah"):
                         if qty > 1:
                             st.session_state.keranjang[nama_item] -= 1
                         else:
                             item_dihapus = nama_item
                         st.rerun()
-                    c_qty.markdown(f"<div style='text-align:center; padding-top:5px;'><b>{qty}</b></div>", unsafe_allow_html=True)
-                    if c_tambah.button("➕", key=f"plus_{nama_item}"):
+
+                    c_qty.markdown(f"<div style='text-align:center; padding-top:7px;'><b>{qty}</b></div>", unsafe_allow_html=True)
+
+                    if c_tambah.button(
+                        "＋",
+                        key=f"plus_{nama_item}",
+                        use_container_width=True,
+                        disabled=(qty >= stok_tersedia),
+                        help="Tambah jumlah" if qty < stok_tersedia else "Stok maksimal tercapai",
+                    ):
                         st.session_state.keranjang[nama_item] += 1
                         st.rerun()
-                    c_harga.markdown(f"<div style='text-align:right; padding-top:5px;'>Rp {total_per_item:,.0f}</div>", unsafe_allow_html=True)
+
+                    c_harga.markdown(f"<div style='text-align:right; padding-top:6px;'>Rp {total_per_item:,.0f}</div>", unsafe_allow_html=True)
 
                 if item_dihapus:
                     del st.session_state.keranjang[item_dihapus]
@@ -586,6 +673,11 @@ if menu_aktif == "🛒 Kasir (POS)":
                            VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                         (no_faktur, waktu_skrg, nama_item, qty, sub, pjk, tot, metode_bayar),
                     )
+                    # Kurangi stok produk di database
+                    c.execute(
+                        "UPDATE stok_produk SET stok = MAX(0, stok - ?) WHERE nama = ?",
+                        (qty, nama_item),
+                    )
                     detail_struk.append({
                         "nama": nama_item,
                         "qty": qty,
@@ -604,7 +696,7 @@ if menu_aktif == "🛒 Kasir (POS)":
                     "metode": metode_bayar,
                 }
                 st.session_state.keranjang = {}
-                st.toast(f"✅ Pembayaran {no_faktur} berhasil dicatat!", icon="🎉")
+                st.toast(f"✅ Pembayaran {no_faktur} berhasil & stok diperbarui!", icon="🎉")
                 st.rerun()
 
         # --- AREA CETAK STRUK TRANSAKSI TERAKHIR ---
@@ -718,7 +810,7 @@ if menu_aktif == "🛒 Kasir (POS)":
                     use_container_width=True,
                 )
 
-    # --- KOLOM KANAN: KATALOG MENU GRID ---
+    # --- KOLOM KANAN: KATALOG MENU GRID + INDIKATOR STOK ---
     with kolom_katalog:
         with st.container(border=True):
             cari_produk = st.text_input("🔍 Cari produk di sini...", placeholder="Ketik nama makanan atau minuman...")
@@ -742,25 +834,96 @@ if menu_aktif == "🛒 Kasir (POS)":
                 for j in range(cols_per_row):
                     if i + j < len(produk_tampil):
                         item = produk_tampil[i + j]
+                        nama_prod = item["nama"]
+                        stok_db = stok_sekarang.get(nama_prod, 0)
+                        qty_di_keranjang = st.session_state.keranjang.get(nama_prod, 0)
+                        sisa_bisa_dipesan = stok_db - qty_di_keranjang
+
+                        kelas_stok = "product-stock product-stock-habis" if sisa_bisa_dipesan <= 0 else "product-stock"
+                        label_stok = "Stok Habis" if stok_db <= 0 else f"Stok: {sisa_bisa_dipesan}"
+
                         with row_cols[j]:
                             st.markdown(
                                 f"""
                                 <div class="product-box">
                                     <div class="product-emoji">{item['ikon']}</div>
-                                    <div class="product-name">{item['nama']}</div>
+                                    <div class="product-name">{nama_prod}</div>
                                     <div class="product-price">Rp {item['harga']:,.0f}</div>
+                                    <div class="{kelas_stok}">{label_stok}</div>
                                 </div>
                                 """,
                                 unsafe_allow_html=True,
                             )
-                            if st.button("+ Tambah", key=f"add_{item['nama']}", use_container_width=True):
-                                st.session_state.keranjang[item["nama"]] = (
-                                    st.session_state.keranjang.get(item["nama"], 0) + 1
-                                )
+                            tombol_label = "Habis" if sisa_bisa_dipesan <= 0 else "+ Tambah"
+                            if st.button(
+                                tombol_label,
+                                key=f"add_{nama_prod}",
+                                use_container_width=True,
+                                disabled=(sisa_bisa_dipesan <= 0),
+                            ):
+                                st.session_state.keranjang[nama_prod] = qty_di_keranjang + 1
                                 st.rerun()
 
 # ==========================================================
-# HALAMAN 2: KAS KECIL (MASUK & KELUAR)
+# HALAMAN 2: KELOLA STOK MAKANAN & MINUMAN
+# ==========================================================
+elif menu_aktif == "📦 Kelola Stok Produk":
+    st.subheader("📦 Manajemen Persediaan (Stok Makanan & Minuman)")
+    stok_sekarang = get_semua_stok()
+
+    col_restock, col_tabel_stok = st.columns([1.1, 1.9], gap="medium")
+
+    with col_restock:
+        with st.container(border=True):
+            st.markdown("**🔄 Tambah / Perbarui Stok Menu**")
+            st.divider()
+            with st.form("form_update_stok", clear_on_submit=True):
+                daftar_nama = [p["nama"] for p in PRODUK_FNB]
+                pilih_menu_stok = st.selectbox("Pilih Makanan / Minuman:", daftar_nama)
+                mode_stok = st.radio(
+                    "Jenis Pembaruan:",
+                    ["Tambah Stok Masuk (+)", "Set Ulang Jumlah Stok (=)"],
+                    horizontal=True,
+                )
+                jumlah_input = st.number_input("Jumlah Porsi / Unit:", min_value=1, value=10, step=1)
+                st.divider()
+                if st.form_submit_button("Simpan Perubahan Stok", use_container_width=True):
+                    if "Tambah" in mode_stok:
+                        c.execute(
+                            "UPDATE stok_produk SET stok = stok + ? WHERE nama = ?",
+                            (jumlah_input, pilih_menu_stok),
+                        )
+                        pesan = f"✅ Stok **{pilih_menu_stok}** berhasil ditambah sebanyak **{jumlah_input}**!"
+                    else:
+                        c.execute(
+                            "UPDATE stok_produk SET stok = ? WHERE nama = ?",
+                            (jumlah_input, pilih_menu_stok),
+                        )
+                        pesan = f"✅ Stok **{pilih_menu_stok}** diatur menjadi **{jumlah_input}**!"
+                    conn.commit()
+                    st.success(pesan)
+                    st.rerun()
+
+    with col_tabel_stok:
+        with st.container(border=True):
+            st.markdown("**📋 Daftar Persediaan Saat Ini**")
+            st.divider()
+            data_stok_list = []
+            for p in PRODUK_FNB:
+                s_val = stok_sekarang.get(p["nama"], 0)
+                status = "🔴 Habis" if s_val == 0 else ("🟡 Menipis" if s_val <= 5 else "🟢 Tersedia")
+                data_stok_list.append({
+                    "Menu": f"{p['ikon']} {p['nama']}",
+                    "Kategori": p["kategori"],
+                    "Harga Jual": f"Rp {p['harga']:,.0f}",
+                    "Sisa Stok": f"{s_val} porsi",
+                    "Status": status,
+                })
+            df_stok_view = pd.DataFrame(data_stok_list)
+            st.markdown(df_stok_view.to_html(index=False, classes="jurnal-table"), unsafe_allow_html=True)
+
+# ==========================================================
+# HALAMAN 3: KAS KECIL (MASUK & KELUAR)
 # ==========================================================
 elif menu_aktif == "💸 Kas Kecil (Masuk/Keluar)":
     st.subheader("💸 Siklus Kas Kecil (Petty Cash Management)")
@@ -802,7 +965,7 @@ elif menu_aktif == "💸 Kas Kecil (Masuk/Keluar)":
                     st.warning("Lengkapi keterangan dan nama penanggung jawab.")
 
 # ==========================================================
-# HALAMAN 3: LAPORAN KAS, JURNAL UMUM & JURNAL KAS KECIL TERPISAH
+# HALAMAN 4: LAPORAN KAS, JURNAL UMUM & JURNAL KAS KECIL TERPISAH
 # ==========================================================
 elif menu_aktif == "📊 Laporan Kas & Jurnal":
     st.subheader("📊 Laporan Arus Kas & Jurnal Akuntansi")
@@ -954,7 +1117,7 @@ elif menu_aktif == "📊 Laporan Kas & Jurnal":
 
     # --- TAB 1: BUKU KAS DENGAN GARIS PEMBATAS TEGAS & TOMBOL HAPUS ---
     with tab1:
-        st.caption("Klik tombol **🗑️** di ujung kanan baris apabila ingin membatalkan/menghapus transaksi tertentu.")
+        st.caption("Klik tombol **🗑️** di ujung kanan baris apabila ingin membatalkan/menghapus transaksi (stok akan otomatis dikembalikan).")
         with st.container(border=True):
             h_cols = st.columns([1.8, 1.2, 1.3, 2.7, 1.3, 1.3, 1.4, 0.7])
             headers = ["Waktu", "No. Bukti", "Pos Kas", "Keterangan", "Pemasukan", "Pengeluaran", "Saldo", "Aksi"]
@@ -977,11 +1140,16 @@ elif menu_aktif == "📊 Laporan Kas & Jurnal":
                 else:
                     if row_cols[7].button("🗑️", key=f"del_{r['tipe_db']}_{r['id_db']}", help="Batalkan / hapus transaksi ini"):
                         if r["tipe_db"] == "penjualan":
+                            # Kembalikan stok sebelum menghapus data penjualan
+                            c.execute("SELECT item, jumlah FROM penjualan WHERE id = ?", (r["id_db"],))
+                            row_del = c.fetchone()
+                            if row_del:
+                                c.execute("UPDATE stok_produk SET stok = stok + ? WHERE nama = ?", (row_del[1], row_del[0]))
                             c.execute("DELETE FROM penjualan WHERE id = ?", (r["id_db"],))
                         elif r["tipe_db"] == "kas_kecil":
                             c.execute("DELETE FROM kas_kecil WHERE id = ?", (r["id_db"],))
                         conn.commit()
-                        st.toast(f"Transaksi {r['No. Bukti']} berhasil dihapus!", icon="🗑️")
+                        st.toast(f"Transaksi {r['No. Bukti']} dihapus & stok dikembalikan!", icon="🗑️")
                         st.rerun()
 
                 if idx < len(df_kas) - 1:
