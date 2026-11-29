@@ -49,6 +49,13 @@ CREATE TABLE IF NOT EXISTS stok_produk (
     stok INTEGER
 )
 """)
+
+c.execute("""
+CREATE TABLE IF NOT EXISTS harga_produk (
+    nama TEXT PRIMARY KEY,
+    harga INTEGER
+)
+""")
 conn.commit()
 
 # --- DATA KATALOG PRODUK FNB ---
@@ -66,16 +73,24 @@ PRODUK_FNB = [
     {"nama": "Es Teh Manis", "harga": 8000, "kategori": "Minuman", "ikon": "🧊", "stok_awal": 40},
 ]
 
-# Inisialisasi stok default ke database jika belum ada
+# Inisialisasi stok dan harga default ke database jika belum ada
 for p in PRODUK_FNB:
     c.execute(
         "INSERT OR IGNORE INTO stok_produk (nama, stok) VALUES (?, ?)",
         (p["nama"], p["stok_awal"]),
     )
+    c.execute(
+        "INSERT OR IGNORE INTO harga_produk (nama, harga) VALUES (?, ?)",
+        (p["nama"], p["harga"]),
+    )
 conn.commit()
 
 def get_semua_stok():
     c.execute("SELECT nama, stok FROM stok_produk")
+    return dict(c.fetchall())
+
+def get_semua_harga():
+    c.execute("SELECT nama, harga FROM harga_produk")
     return dict(c.fetchall())
 
 # --- SESSION STATE ---
@@ -98,7 +113,7 @@ menu_aktif = st.sidebar.radio(
     "MENU UTAMA",
     [
         "🛒 Kasir (POS)",
-        "📦 Kelola Stok Produk",
+        "📦 Kelola Stok & Harga",
         "💸 Kas Kecil (Masuk/Keluar)",
         "📊 Laporan Kas & Jurnal",
     ],
@@ -545,16 +560,17 @@ st.markdown(
 st.sidebar.markdown("---")
 st.sidebar.caption("⚙️ Pengaturan Data Simulasi")
 konfirmasi_reset = st.sidebar.checkbox("Konfirmasi hapus semua data")
-if st.sidebar.button("🗑️ Reset Semua Transaksi & Stok", disabled=not konfirmasi_reset, use_container_width=True):
+if st.sidebar.button("🗑️ Reset Transaksi, Stok & Harga", disabled=not konfirmasi_reset, use_container_width=True):
     c.execute("DELETE FROM penjualan")
     c.execute("DELETE FROM kas_kecil")
     c.execute("DELETE FROM sqlite_sequence WHERE name='penjualan' OR name='kas_kecil'")
     for p in PRODUK_FNB:
         c.execute("UPDATE stok_produk SET stok = ? WHERE nama = ?", (p["stok_awal"], p["nama"]))
+        c.execute("UPDATE harga_produk SET harga = ? WHERE nama = ?", (p["harga"], p["nama"]))
     conn.commit()
     st.session_state.keranjang = {}
     st.session_state.struk_terakhir = None
-    st.sidebar.success("Transaksi di-reset & stok dikembalikan!")
+    st.sidebar.success("Transaksi di-reset, stok & harga kembali ke awal!")
     st.rerun()
 
 # ==========================================================
@@ -562,6 +578,7 @@ if st.sidebar.button("🗑️ Reset Semua Transaksi & Stok", disabled=not konfir
 # ==========================================================
 if menu_aktif == "🛒 Kasir (POS)":
     stok_sekarang = get_semua_stok()
+    harga_sekarang = get_semua_harga()
 
     st.markdown(
         f"""
@@ -579,7 +596,7 @@ if menu_aktif == "🛒 Kasir (POS)":
     with kolom_struk:
         subtotal_keranjang = 0
         for nama_item, qty in st.session_state.keranjang.items():
-            harga_item = next(p["harga"] for p in PRODUK_FNB if p["nama"] == nama_item)
+            harga_item = harga_sekarang.get(nama_item, 0)
             subtotal_keranjang += harga_item * qty
 
         pajak_pb1 = subtotal_keranjang * 0.10
@@ -599,7 +616,7 @@ if menu_aktif == "🛒 Kasir (POS)":
             else:
                 item_dihapus = None
                 for nama_item, qty in list(st.session_state.keranjang.items()):
-                    harga_satuan = next(p["harga"] for p in PRODUK_FNB if p["nama"] == nama_item)
+                    harga_satuan = harga_sekarang.get(nama_item, 0)
                     stok_tersedia = stok_sekarang.get(nama_item, 0)
                     total_per_item = harga_satuan * qty
 
@@ -658,7 +675,7 @@ if menu_aktif == "🛒 Kasir (POS)":
 
                 detail_struk = []
                 for nama_item, qty in st.session_state.keranjang.items():
-                    harga_satuan = next(p["harga"] for p in PRODUK_FNB if p["nama"] == nama_item)
+                    harga_satuan = harga_sekarang.get(nama_item, 0)
                     sub = harga_satuan * qty
                     pjk = sub * 0.10
                     tot = sub + pjk
@@ -803,7 +820,7 @@ if menu_aktif == "🛒 Kasir (POS)":
                     use_container_width=True,
                 )
 
-    # --- KOLOM KANAN: KATALOG MENU GRID + INDIKATOR STOK ---
+    # --- KOLOM KANAN: KATALOG MENU GRID + INDIKATOR STOK & HARGA DINAMIS ---
     with kolom_katalog:
         with st.container(border=True):
             cari_produk = st.text_input("🔍 Cari produk di sini...", placeholder="Ketik nama makanan atau minuman...")
@@ -828,6 +845,7 @@ if menu_aktif == "🛒 Kasir (POS)":
                     if i + j < len(produk_tampil):
                         item = produk_tampil[i + j]
                         nama_prod = item["nama"]
+                        harga_db = harga_sekarang.get(nama_prod, item["harga"])
                         stok_db = stok_sekarang.get(nama_prod, 0)
                         qty_di_keranjang = st.session_state.keranjang.get(nama_prod, 0)
                         sisa_bisa_dipesan = stok_db - qty_di_keranjang
@@ -841,7 +859,7 @@ if menu_aktif == "🛒 Kasir (POS)":
                                 <div class="product-box">
                                     <div class="product-emoji">{item['ikon']}</div>
                                     <div class="product-name">{nama_prod}</div>
-                                    <div class="product-price">Rp {item['harga']:,.0f}</div>
+                                    <div class="product-price">Rp {harga_db:,.0f}</div>
                                     <div class="{kelas_stok}">{label_stok}</div>
                                 </div>
                                 """,
@@ -858,20 +876,52 @@ if menu_aktif == "🛒 Kasir (POS)":
                                 st.rerun()
 
 # ==========================================================
-# HALAMAN 2: KELOLA STOK MAKANAN & MINUMAN (MENDUKUNG ANGKA 0)
+# HALAMAN 2: KELOLA STOK & SETTING HARGA PRODUK
 # ==========================================================
-elif menu_aktif == "📦 Kelola Stok Produk":
-    st.subheader("📦 Manajemen Persediaan (Stok Makanan & Minuman)")
+elif menu_aktif == "📦 Kelola Stok & Harga":
+    st.subheader("📦 Manajemen Persediaan & Harga Jual Menu")
     stok_sekarang = get_semua_stok()
+    harga_sekarang = get_semua_harga()
+    daftar_nama = [p["nama"] for p in PRODUK_FNB]
 
-    col_restock, col_tabel_stok = st.columns([1.1, 1.9], gap="medium")
+    col_pengaturan, col_tabel_stok = st.columns([1.15, 1.85], gap="medium")
 
-    with col_restock:
+    with col_pengaturan:
+        # --- KARTU 1: SETTING HARGA PRODUK ---
+        with st.container(border=True):
+            st.markdown("**💰 Setting Harga Jual Produk**")
+            st.divider()
+            pilih_menu_harga = st.selectbox(
+                "Pilih Produk untuk Ubah Harga:",
+                daftar_nama,
+                key="select_menu_harga",
+            )
+            harga_saat_ini = harga_sekarang.get(pilih_menu_harga, 10000)
+
+            with st.form("form_update_harga", clear_on_submit=False):
+                harga_baru = st.number_input(
+                    f"Harga Baru {pilih_menu_harga} (Rp):",
+                    min_value=0,
+                    value=int(harga_saat_ini),
+                    step=1000,
+                )
+                st.divider()
+                if st.form_submit_button("Simpan Harga Baru", use_container_width=True):
+                    c.execute(
+                        "UPDATE harga_produk SET harga = ? WHERE nama = ?",
+                        (int(harga_baru), pilih_menu_harga),
+                    )
+                    conn.commit()
+                    st.success(f"✅ Harga **{pilih_menu_harga}** diubah menjadi **Rp {harga_baru:,.0f}**!")
+                    st.rerun()
+
+        st.write("")
+
+        # --- KARTU 2: KELOLA STOK PRODUK ---
         with st.container(border=True):
             st.markdown("**🔄 Tambah / Perbarui Stok Menu**")
             st.divider()
             with st.form("form_update_stok", clear_on_submit=False):
-                daftar_nama = [p["nama"] for p in PRODUK_FNB]
                 pilih_menu_stok = st.selectbox("Pilih Makanan / Minuman:", daftar_nama)
                 mode_stok = st.radio(
                     "Jenis Pembaruan:",
@@ -908,16 +958,17 @@ elif menu_aktif == "📦 Kelola Stok Produk":
 
     with col_tabel_stok:
         with st.container(border=True):
-            st.markdown("**📋 Daftar Persediaan Saat Ini**")
+            st.markdown("**📋 Daftar Harga & Persediaan Saat Ini**")
             st.divider()
             data_stok_list = []
             for p in PRODUK_FNB:
                 s_val = stok_sekarang.get(p["nama"], 0)
+                h_val = harga_sekarang.get(p["nama"], p["harga"])
                 status = "🔴 Habis" if s_val == 0 else ("🟡 Menipis" if s_val <= 5 else "🟢 Tersedia")
                 data_stok_list.append({
                     "Menu": f"{p['ikon']} {p['nama']}",
                     "Kategori": p["kategori"],
-                    "Harga Jual": f"Rp {p['harga']:,.0f}",
+                    "Harga Jual": f"Rp {h_val:,.0f}",
                     "Sisa Stok": f"{s_val} porsi",
                     "Status": status,
                 })
