@@ -885,7 +885,7 @@ elif menu_aktif == "📦 Kelola Stok Produk":
                     ["Tambah Stok Masuk (+)", "Set Ulang Jumlah Stok (=)"],
                     horizontal=True,
                 )
-                jumlah_input = st.number_input("Jumlah Porsi / Unit:", min_value=1, value=10, step=1)
+                jumlah_input = st.number_input("Jumlah Porsi / Unit:", min_value=0, value=0, step=1)
                 st.divider()
                 if st.form_submit_button("Simpan Perubahan Stok", use_container_width=True):
                     if "Tambah" in mode_stok:
