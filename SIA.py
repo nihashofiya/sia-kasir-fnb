@@ -7,7 +7,7 @@ import streamlit.components.v1 as components
 
 # --- KONFIGURASI HALAMAN ---
 st.set_page_config(
-    page_title="SIA POS - Sistem Kasir & Akuntansi FnB",
+    page_title="SIA - Sistem Kasir & Akuntansi FnB",
     page_icon="🟢",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -556,21 +556,18 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# --- PENGATURAN RESET DATA ---
+# --- PENGATURAN RESET DATA (HANYA TRANSAKSI, STOK & HARGA TETAP) ---
 st.sidebar.markdown("---")
 st.sidebar.caption("⚙️ Pengaturan Data Simulasi")
-konfirmasi_reset = st.sidebar.checkbox("Konfirmasi hapus semua data")
-if st.sidebar.button("🗑️ Reset Transaksi, Stok & Harga", disabled=not konfirmasi_reset, use_container_width=True):
+konfirmasi_reset = st.sidebar.checkbox("Konfirmasi hapus semua transaksi")
+if st.sidebar.button("🗑️ Reset Semua Transaksi", disabled=not konfirmasi_reset, use_container_width=True):
     c.execute("DELETE FROM penjualan")
     c.execute("DELETE FROM kas_kecil")
     c.execute("DELETE FROM sqlite_sequence WHERE name='penjualan' OR name='kas_kecil'")
-    for p in PRODUK_FNB:
-        c.execute("UPDATE stok_produk SET stok = ? WHERE nama = ?", (p["stok_awal"], p["nama"]))
-        c.execute("UPDATE harga_produk SET harga = ? WHERE nama = ?", (p["harga"], p["nama"]))
     conn.commit()
     st.session_state.keranjang = {}
     st.session_state.struk_terakhir = None
-    st.sidebar.success("Transaksi di-reset, stok & harga kembali ke awal!")
+    st.sidebar.success("Semua transaksi dihapus! Stok & harga tetap tersimpan.")
     st.rerun()
 
 # ==========================================================
