@@ -7,7 +7,7 @@ import streamlit.components.v1 as components
 
 # --- KONFIGURASI HALAMAN ---
 st.set_page_config(
-    page_title="SIA - Sistem Kasir & Akuntansi FnB",
+    page_title="SIA POS - Sistem Kasir & Akuntansi FnB",
     page_icon="🟢",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -939,19 +939,12 @@ elif menu_aktif == "📦 Kelola Stok & Harga":
                             "UPDATE stok_produk SET stok = ? WHERE nama = ?",
                             (jumlah_input, pilih_menu_stok),
                         )
+                        if jumlah_input == 0 and pilih_menu_stok in st.session_state.keranjang:
+                            del st.session_state.keranjang[pilih_menu_stok]
                         pesan = f"✅ Stok **{pilih_menu_stok}** berhasil diatur menjadi **{jumlah_input}**!"
                     conn.commit()
                     st.success(pesan)
                     st.rerun()
-
-            st.write("")
-            if st.button("🚫 Kosongkan Stok Menu Terpilih (Set 0)", use_container_width=True):
-                c.execute("UPDATE stok_produk SET stok = 0 WHERE nama = ?", (pilih_menu_stok,))
-                if pilih_menu_stok in st.session_state.keranjang:
-                    del st.session_state.keranjang[pilih_menu_stok]
-                conn.commit()
-                st.toast(f"Stok {pilih_menu_stok} diatur menjadi 0!", icon="🚫")
-                st.rerun()
 
     with col_tabel_stok:
         with st.container(border=True):
